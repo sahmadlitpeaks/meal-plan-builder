@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Meal Plan Builder · Clinical</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+        colors: {
+          brand: {
+            50:'#f0f9ff', 100:'#e0f2fe', 200:'#bae6fd', 300:'#7dd3fc',
+            400:'#38bdf8', 500:'#0ea5e9', 600:'#0284c7', 700:'#0369a1', 800:'#075985'
+          }
+        },
+        boxShadow: { card: '0 1px 2px rgba(15,23,42,.04), 0 4px 12px rgba(15,23,42,.06)' }
+      }
+    }
+  }
+</script>
+<style>
+  html,body{font-family:'Inter',system-ui,sans-serif}
+  body{background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);color:#0f172a}
+  [v-cloak]{display:none}
+  .num-input::-webkit-outer-spin-button,.num-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .num-input{-moz-appearance:textfield}
+  @media print{
+    body{background:#fff}
+    .no-print{display:none !important}
+    .print-only{display:block !important}
+    .print-page{padding:0;margin:0;box-shadow:none;border:none}
+  }
+  .print-only{display:none}
+  .scrollbar-thin::-webkit-scrollbar{width:6px;height:6px}
+  .scrollbar-thin::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:3px}
+</style>
+</head>
+<body>
+<div id="app" v-cloak>
+
+  <!-- ============ HEADER ============ -->
+  <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white grid place-items-center font-extrabold shadow-card">MP</div>
+        <div class="leading-tight">
+          <div class="font-bold text-slate-900">Meal Plan Builder</div>
+          <div class="text-xs text-slate-500">Clinical · v100</div>
+        </div>
+      </div>
+      <div class="hidden md:flex items-center gap-2 text-sm">
+        <div class="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 mr-1" title="Switch version">
+          <a href="Meal_Plan_Builder_Body_Chex_v99.html" class="px-2.5 py-1 text-xs rounded-full text-slate-600 hover:bg-white hover:text-slate-900 font-medium">Original</a>
+          <a href="Meal_Plan_Builder_v100.html" class="px-2.5 py-1 text-xs rounded-full bg-brand-600 text-white font-semibold shadow-sm">v1 · Vue</a>
+          <a href="Meal_Plan_Builder_v101.html" class="px-2.5 py-1 text-xs rounded-full text-slate-600 hover:bg-white hover:text-slate-900 font-medium">v2 · Vue+</a>
+        </div>
+        <button @click="newPlan" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium">New plan</button>
+        <button @click="exportJSON" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium">Export JSON</button>
+        <label class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium cursor-pointer">
+          Import JSON
+          <input type="file" accept=".json,application/json" class="hidden" @change="importJSON" />
+        </label>
+        <button @click="window.print()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-medium">Print / PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ MAIN GRID ============ -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- ============ SIDEBAR (sticky summary) ============ -->
+    <aside class="no-print lg:col-span-3 space-y-4">
+      <!-- Steps -->
+      <nav class="bg-white rounded-2xl border border-slate-200 shadow-card p-3 space-y-1" aria-label="Workflow steps">
+        <button v-for="(s, i) in steps" :key="s.key"
+          @click="goto(s.key)"
+          :class="['w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left text-sm transition',
+                   step===s.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'hover:bg-slate-50 text-slate-700']">
+          <span :class="['w-7 h-7 grid place-items-center rounded-full text-xs font-bold',
+                         step===s.key ? 'bg-brand-600 text-white' : (stepDone(s.key) ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500')]">
+            <span v-if="stepDone(s.key) && step!==s.key">✓</span>
+            <span v-else>{{ i+1 }}</span>
+          </span>
+          <span class="flex-1">
+            <span class="block">{{ s.label }}</span>
+            <span class="block text-xs text-slate-400 font-normal">{{ s.hint }}</span>
+          </span>
+        </button>
+      </nav>
+
+      <!-- Patient summary -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-card p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-semibold text-slate-900 text-sm">Patient</h3>
+          <span :class="['text-xs px-2 py-0.5 rounded-full', patient.name ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700']">
+            {{ patient.name ? 'Set' : 'Unnamed' }}
+          </span>
+        </div>
+        <div class="text-sm text-slate-700 space-y-1">
+          <div class="font-medium truncate">{{ patient.name || '—' }}</div>
+          <div class="text-xs text-slate-500 truncate">{{ patient.provider || 'No provider' }} · {{ patient.date || todayISO }}</div>
+          <div class="text-xs text-slate-500">
+            {{ demo.gender || '—' }}, {{ demo.age || '—' }}y, {{ demo.height || '—' }}cm, {{ demo.weight || '—' }}kg
+          </div>
+        </div>
+      </section>
+
+      <!-- Targets summary -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-card p-4">
+        <h3 class="font-semibold text-slate-900 text-sm mb-2">Daily targets</h3>
+        <div class="flex items-baseline gap-1 mb-2">
+          <span class="text-2xl font-bold text-slate-900">{{ targets.calories || '—' }}</span>
+          <span class="text-xs text-slate-500">kcal/day</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center text-xs">
+          <div class="p-2 rounded-lg bg-rose-50 text-rose-700">
+            <div class="font-bold">{{ grams.P || '—' }}g</div><div>Protein</div>
+          </div>
+          <div class="p-2 rounded-lg bg-amber-50 text-amber-700">
+            <div class="font-bold">{{ grams.C || '—' }}g</div><div>Carbs</div>
+          </div>
+          <div class="p-2 rounded-lg bg-sky-50 text-sky-700">
+            <div class="font-bold">{{ grams.F || '—' }}g</div><div>Fat</div>
+          </div>
+        </div>
+        <div v-if="tdeeMethod" class="mt-3 text-xs text-slate-500">
+          Method: <span class="font-medium text-slate-700">{{ tdeeMethod }}</span>
+        </div>
+      </section>
+
+      <!-- Plan progress -->
+      <section v-if="step==='build' || step==='review'" class="bg-white rounded-2xl border border-slate-200 shadow-card p-4">
+        <h3 class="font-semibold text-slate-900 text-sm mb-2">Plan vs target</h3>
+        <div class="space-y-2">
+          <div v-for="m in [{k:'cal',l:'kcal',v:planTotals.cal,t:targets.calories,c:'bg-brand-500'},
+                            {k:'P',l:'P g',v:planTotals.P,t:grams.P,c:'bg-rose-500'},
+                            {k:'C',l:'C g',v:planTotals.C,t:grams.C,c:'bg-amber-500'},
+                            {k:'F',l:'F g',v:planTotals.F,t:grams.F,c:'bg-sky-500'}]" :key="m.k">
+            <div class="flex justify-between text-xs text-slate-600">
+              <span>{{ m.l }}</span><span>{{ Math.round(m.v) }} / {{ Math.round(m.t)||'—' }}</span>
+            </div>
+            <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+              <div :class="[m.c,'h-full transition-all']" :style="{width: barPct(m.v, m.t)+'%'}"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ============ CONTENT ============ -->
+    <section class="lg:col-span-9 space-y-6">
+
+      <!-- ======= STEP 1: PATIENT ======= -->
+      <div v-if="step==='patient'" class="bg-white rounded-2xl border border-slate-200 shadow-card p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Patient & encounter</h2>
+            <p class="text-sm text-slate-500">Identifies the plan. Does not affect calculations.</p>
+          </div>
+          <span class="text-xs text-slate-400">Step 1 of 4</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Patient name</span>
+            <input v-model="patient.name" type="text" placeholder="Full name" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2 focus:ring-2 focus:ring-brand-500 focus:border-brand-500" />
+          </label>
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Clinician / provider</span>
+            <input v-model="patient.provider" type="text" placeholder="Dr. / RD" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2 focus:ring-2 focus:ring-brand-500 focus:border-brand-500" />
+          </label>
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Date</span>
+            <input v-model="patient.date" type="date" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2" />
+          </label>
+        </div>
+
+        <h3 class="mt-6 font-semibold text-slate-900">Demographics</h3>
+        <p class="text-sm text-slate-500 mb-3">Used as a fallback (Mifflin-St Jeor) and a sanity check on imported scan values.</p>
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600">Gender</span>
+            <select v-model="demo.gender" class="mt-1 w-full rounded-lg border-slate-300 border px-2 py-2">
+              <option value="">—</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600">Age (yrs)</span>
+            <input v-model.number="demo.age" type="number" min="0" max="120" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600">Height (cm)</span>
+            <input v-model.number="demo.height" type="number" min="0" max="260" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600">Weight (kg)</span>
+            <input v-model.number="demo.weight" type="number" step="0.1" min="0" max="400" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600">Activity</span>
+            <select v-model.number="demo.activity" class="mt-1 w-full rounded-lg border-slate-300 border px-2 py-2">
+              <option :value="1.2">Sedentary (1.2)</option>
+              <option :value="1.375">Light (1.375)</option>
+              <option :value="1.55">Moderate (1.55)</option>
+              <option :value="1.725">Very active (1.725)</option>
+              <option :value="1.9">Athlete (1.9)</option>
+            </select>
+          </label>
+        </div>
+
+        <details class="mt-6 group">
+          <summary class="cursor-pointer text-sm font-medium text-brand-700 hover:text-brand-800 flex items-center gap-2">
+            <span class="group-open:rotate-90 transition">▸</span>
+            Body composition / Body Chex (optional)
+          </summary>
+          <div class="mt-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="text-xs text-slate-600 mb-3">
+              Enter scan values you trust. <b>Scan BMR</b> is preferred when available; <b>fat-free mass</b> enables Katch-McArdle. Report TDEE is intentionally ignored — TDEE is recalculated from the activity factor above.
+            </p>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <label class="block">
+                <span class="text-xs font-medium text-slate-600">Scan BMR (kcal)</span>
+                <input v-model.number="scan.bmr" type="number" min="0" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-medium text-slate-600">Body fat %</span>
+                <input v-model.number="scan.bodyFatPct" type="number" step="0.1" min="0" max="70" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-medium text-slate-600">Fat-free mass (kg)</span>
+                <input v-model.number="scan.ffm" type="number" step="0.1" min="0" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-medium text-slate-600">Visceral fat rating</span>
+                <input v-model.number="scan.visceralFat" type="number" min="0" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+              </label>
+            </div>
+            <p class="text-xs text-slate-500 mt-2">
+              File-based imports (PDF/DOCX/XLSX) are not enabled in this build — enter trusted values directly.
+            </p>
+          </div>
+        </details>
+
+        <div class="mt-6 flex justify-end">
+          <button @click="goto('targets')" class="px-5 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">Continue → Targets</button>
+        </div>
+      </div>
+
+      <!-- ======= STEP 2: TARGETS ======= -->
+      <div v-if="step==='targets'" class="space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-card p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">Energy & macro targets</h2>
+              <p class="text-sm text-slate-500">Auto-calculated from intake. Override anything in Manual mode.</p>
+            </div>
+            <span class="text-xs text-slate-400">Step 2 of 4</span>
+          </div>
+
+          <!-- Mode tabs -->
+          <div class="inline-flex p-1 bg-slate-100 rounded-lg mb-4">
+            <button @click="targetMode='auto'" :class="['px-4 py-1.5 rounded-md text-sm font-medium transition', targetMode==='auto' ? 'bg-white shadow text-slate-900' : 'text-slate-600']">
+              Auto (recommended)
+            </button>
+            <button @click="targetMode='manual'" :class="['px-4 py-1.5 rounded-md text-sm font-medium transition', targetMode==='manual' ? 'bg-white shadow text-slate-900' : 'text-slate-600']">
+              Manual
+            </button>
+          </div>
+
+          <!-- Auto -->
+          <div v-if="targetMode==='auto'" class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <label class="block">
+                <span class="text-sm font-medium text-slate-700">Program goal</span>
+                <select v-model="program.goal" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
+                  <option value="fat_loss">Fat loss</option>
+                  <option value="recomp">Recomposition</option>
+                  <option value="maintenance">Maintenance</option>
+                  <option value="muscle_gain">Lean muscle gain</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-sm font-medium text-slate-700">Program duration</span>
+                <select v-model.number="program.duration" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
+                  <option :value="7">1 week</option>
+                  <option :value="14">2 weeks</option>
+                  <option :value="30">1 month</option>
+                  <option :value="90">3 months</option>
+                  <option :value="180">6 months</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-sm font-medium text-slate-700">Calorie adjustment</span>
+                <input v-model.number="program.calAdjust" type="number" step="50" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-3 py-2" />
+                <span class="text-xs text-slate-500">Δkcal vs TDEE (auto-set by goal; override allowed)</span>
+              </label>
+            </div>
+
+            <!-- Calculation audit -->
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="font-semibold text-slate-900 text-sm">Calculation audit</h4>
+                <button @click="recalcTargets" class="text-xs px-3 py-1 rounded bg-brand-600 text-white font-medium hover:bg-brand-700">Recalculate</button>
+              </div>
+              <div v-if="!tdeeMethod" class="text-sm text-amber-700">
+                Enter weight and either a scan BMR, fat-free mass, or gender + age + height to compute TDEE.
+              </div>
+              <div v-else class="text-sm text-slate-700 space-y-1">
+                <div><b>BMR:</b> {{ bmr }} kcal — <span class="text-slate-500">{{ tdeeMethod }}</span></div>
+                <div><b>TDEE:</b> {{ tdee }} kcal (BMR × {{ demo.activity }})</div>
+                <div><b>Target:</b> {{ targets.calories }} kcal ({{ program.calAdjust>=0?'+':''}}{{ program.calAdjust }} from TDEE)</div>
+                <div v-if="proteinNote" class="text-xs text-slate-500 mt-1">{{ proteinNote }}</div>
+              </div>
+            </div>
+
+            <!-- Macro split (editable) -->
+            <div>
+              <h4 class="font-semibold text-slate-900 text-sm mb-2">Macro split (% of kcal)</h4>
+              <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <label class="block">
+                  <span class="text-xs font-medium text-slate-600">Calories (override)</span>
+                  <input v-model.number="autoTargets.calories" type="number" min="0" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+                </label>
+                <label class="block">
+                  <span class="text-xs font-medium text-rose-700">Protein %</span>
+                  <input v-model.number="autoTargets.P" type="number" min="0" max="100" class="num-input mt-1 w-full rounded-lg border-rose-200 border px-2 py-2" />
+                </label>
+                <label class="block">
+                  <span class="text-xs font-medium text-amber-700">Carbs %</span>
+                  <input v-model.number="autoTargets.C" type="number" min="0" max="100" class="num-input mt-1 w-full rounded-lg border-amber-200 border px-2 py-2" />
+                </label>
+                <label class="block">
+                  <span class="text-xs font-medium text-sky-700">Fat %</span>
+                  <input v-model.number="autoTargets.F" type="number" min="0" max="100" class="num-input mt-1 w-full rounded-lg border-sky-200 border px-2 py-2" />
+                </label>
+              </div>
+              <div :class="['mt-2 text-xs', macroSumOK ? 'text-emerald-700' : 'text-rose-700']">
+                Sum: {{ autoTargets.P + autoTargets.C + autoTargets.F }}%
+                <span v-if="!macroSumOK">— must total 100%</span>
+              </div>
+              <div class="mt-2 text-sm text-slate-700">
+                <b>Grams/day:</b>
+                <span class="text-rose-700"> P {{ grams.P || '—' }}g</span> ·
+                <span class="text-amber-700">C {{ grams.C || '—' }}g</span> ·
+                <span class="text-sky-700">F {{ grams.F || '—' }}g</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Manual -->
+          <div v-else class="space-y-3">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <label class="block">
+                <span class="text-xs font-medium text-slate-600">Calories</span>
+                <input v-model.number="manualTargets.calories" type="number" min="0" class="num-input mt-1 w-full rounded-lg border-slate-300 border px-2 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-medium text-rose-700">Protein %</span>
+                <input v-model.number="manualTargets.P" type="number" min="0" max="100" class="num-input mt-1 w-full rounded-lg border-rose-200 border px-2 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-medium text-amber-700">Carbs %</span>
+                <input v-model.number="manualTargets.C" type="number" min="0" max="100" class="num-input mt-1 w-full rounded-lg border-amber-200 border px-2 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-medium text-sky-700">Fat %</span>
+                <input v-model.number="manualTargets.F" type="number" min="0" max="100" class="num-input mt-1 w-full rounded-lg border-sky-200 border px-2 py-2" />
+              </label>
+            </div>
+            <div :class="['text-xs', macroSumOK ? 'text-emerald-700' : 'text-rose-700']">
+              Sum: {{ manualTargets.P + manualTargets.C + manualTargets.F }}% — must total 100%.
+            </div>
+            <div class="text-sm text-slate-700">
+              <b>Grams/day:</b>
+              <span class="text-rose-700"> P {{ grams.P || '—' }}g</span> ·
+              <span class="text-amber-700">C {{ grams.C || '—' }}g</span> ·
+              <span class="text-sky-700">F {{ grams.F || '—' }}g</span>
+            </div>
+            <p class="text-xs text-slate-500">Macro % should remain inside AMDR (P 10–35, C 45–65, F 20–35) unless clinically justified.</p>
+          </div>
+        </div>
+
+        <!-- Diet templates -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-card p-6">
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">Diet templates & restrictions</h2>
+              <p class="text-sm text-slate-500">Templates filter the food library and adjust macro defaults. Combine when needed (e.g. CKD + low sodium).</p>
+            </div>
+            <input v-model="templateSearch" type="text" placeholder="Search…"
+              class="w-44 rounded-lg border-slate-300 border px-3 py-2 text-sm" />
+          </div>
+
+          <div v-for="group in templateGroupsFiltered" :key="group.label" class="mb-4">
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">{{ group.label }}</div>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="t in group.items" :key="t.key"
+                :class="['inline-flex items-center gap-2 px-3 py-1.5 rounded-full border cursor-pointer text-sm transition',
+                         selectedTemplates.includes(t.key)
+                           ? 'bg-brand-50 border-brand-300 text-brand-800 font-semibold'
+                           : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300']">
+                <input type="checkbox" :value="t.key" v-model="selectedTemplates" class="hidden" />
+                <span>{{ t.label }}</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Renal sub-controls -->
+          <div v-if="hasTemplate('renal') || hasTemplate('dialysis')" class="mt-3 p-4 rounded-xl bg-rose-50 border border-rose-100">
+            <h4 class="font-semibold text-rose-900 text-sm mb-2">CKD / dialysis settings</h4>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label class="block">
+                <span class="text-xs font-medium text-rose-800">Stage</span>
+                <select v-model="renal.stage" class="mt-1 w-full rounded-lg border-rose-200 border px-2 py-2 bg-white">
+                  <option value="g1">CKD G1</option>
+                  <option value="g2">CKD G2</option>
+                  <option value="g3g5">CKD G3–G5 (non-dialysis)</option>
+                  <option value="dialysis">Dialysis</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-xs font-medium text-rose-800">Protein g/kg/day</span>
+                <input v-model.number="renal.proteinGkg" type="number" step="0.05" min="0.3" max="2.0" class="num-input mt-1 w-full rounded-lg border-rose-200 border px-2 py-2 bg-white" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-medium text-rose-800">Target protein/day</span>
+                <input :value="renalProteinTarget" disabled class="mt-1 w-full rounded-lg border-rose-100 border px-2 py-2 bg-rose-100/60 text-rose-900 font-semibold" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Allergies / exclude -->
+          <div class="mt-4">
+            <span class="text-sm font-medium text-slate-700">Allergies / exclude foods</span>
+            <input v-model="excludeText" type="text" placeholder="e.g. peanut, shellfish, egg"
+              class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2" />
+            <span class="text-xs text-slate-500">Comma-separated. Foods whose name matches any term will be excluded from generation.</span>
+          </div>
+
+          <!-- Cuisine bias -->
+          <div class="mt-3">
+            <span class="text-sm font-medium text-slate-700">Cuisine preference (optional)</span>
+            <select v-model="cuisinePref" class="mt-1 w-full md:w-64 rounded-lg border-slate-300 border px-3 py-2">
+              <option value="any">Any / mixed</option>
+              <option value="mediterranean">Mediterranean</option>
+              <option value="middle_eastern">Middle Eastern</option>
+              <option value="indian">Indian / South Asian</option>
+              <option value="east_asian">East Asian</option>
+              <option value="american">American</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <button @click="goto('patient')" class="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium text-sm">← Back</button>
+          <button @click="goto('build')" :disabled="!targets.calories || !macroSumOK"
+            :class="['px-5 py-2.5 rounded-lg font-semibold text-white',
+                     (!targets.calories || !macroSumOK) ? 'bg-slate-300 cursor-not-allowed' : 'bg-brand-600 hover:bg-brand-700']">
+            Continue → Build meals
+          </button>
+        </div>
+      </div>
+
+      <!-- ======= STEP 3: BUILD MEALS ======= -->
+      <div v-if="step==='build'" class="space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-card p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">Meal structure</h2>
+              <p class="text-sm text-slate-500">Set how many meals and when. Auto-fill picks foods to hit your macro targets.</p>
+            </div>
+            <span class="text-xs text-slate-400">Step 3 of 4</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <label class="block">
+              <span class="text-xs font-medium text-slate-600">Meals per day</span>
+              <select v-model.number="mealsPerDay" @change="ensureMealsLength" class="mt-1 w-full rounded-lg border-slate-300 border px-2 py-2">
+                <option v-for="n in [2,3,4,5,6]" :key="n" :value="n">{{ n }}</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="text-xs font-medium text-slate-600">Client view</span>
+              <select v-model="clientView" class="mt-1 w-full rounded-lg border-slate-300 border px-2 py-2">
+                <option value="full">Full macros</option>
+                <option value="cal_p">Calories + protein</option>
+                <option value="cal">Calories only</option>
+                <option value="hidden">Hide macros</option>
+              </select>
+            </label>
+            <button @click="autoFillAll"
+              class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm h-[38px]">
+              Auto-fill all meals
+            </button>
+            <button @click="clearAllItems"
+              class="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-sm h-[38px]">
+              Clear items
+            </button>
+          </div>
+
+          <p class="text-xs text-slate-500 mt-3">
+            Active filters:
+            <span v-if="selectedTemplates.length===0" class="italic">none</span>
+            <span v-for="k in selectedTemplates" :key="k" class="inline-block bg-brand-50 text-brand-700 px-2 py-0.5 rounded mr-1">
+              {{ templateLabel(k) }}
+            </span>
+            <span v-if="excludeList.length"> · excluded:
+              <span v-for="e in excludeList" :key="e" class="inline-block bg-rose-50 text-rose-700 px-2 py-0.5 rounded mr-1">{{ e }}</span>
+            </span>
+          </p>
+        </div>
+
+        <!-- Meal cards -->
+        <div v-for="(meal, mi) in meals" :key="mi" class="bg-white rounded-2xl border border-slate-200 shadow-card overflow-hidden">
+          <div class="p-4 border-b border-slate-200 bg-slate-50/60 flex flex-wrap items-center gap-3">
+            <input v-model="meal.name" type="text" placeholder="Meal name"
+              class="font-semibold text-slate-900 bg-transparent border-b-2 border-transparent focus:border-brand-500 focus:outline-none px-1" />
+            <input v-model="meal.time" type="time"
+              class="text-sm text-slate-600 bg-transparent border border-slate-200 rounded px-2 py-1" />
+            <div class="ml-auto flex items-center gap-2 text-xs">
+              <span class="px-2 py-1 rounded bg-white border border-slate-200">
+                <b>{{ Math.round(mealTotals(meal).cal) }}</b> kcal
+              </span>
+              <span class="px-2 py-1 rounded bg-rose-50 text-rose-700">P {{ mealTotals(meal).P.toFixed(0) }}g</span>
+              <span class="px-2 py-1 rounded bg-amber-50 text-amber-700">C {{ mealTotals(meal).C.toFixed(0) }}g</span>
+              <span class="px-2 py-1 rounded bg-sky-50 text-sky-700">F {{ mealTotals(meal).F.toFixed(0) }}g</span>
+              <button @click="autoFillMeal(mi)" class="px-2 py-1 rounded bg-brand-600 text-white hover:bg-brand-700">Auto-fill</button>
+            </div>
+          </div>
+
+          <div class="p-4">
+            <!-- Item table -->
+            <div v-if="meal.items.length" class="overflow-x-auto -mx-4 px-4">
+              <table class="w-full text-sm">
+                <thead class="text-xs text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th class="text-left py-2 pr-2 font-medium">Food</th>
+                    <th class="text-left py-2 px-2 font-medium hidden md:table-cell">Category</th>
+                    <th class="text-right py-2 px-2 font-medium">Qty</th>
+                    <th class="text-right py-2 px-2 font-medium">kcal</th>
+                    <th class="text-right py-2 px-2 font-medium">P</th>
+                    <th class="text-right py-2 px-2 font-medium">C</th>
+                    <th class="text-right py-2 px-2 font-medium">F</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(it, ii) in meal.items" :key="ii" class="border-b border-slate-100 hover:bg-slate-50/50">
+                    <td class="py-2 pr-2">
+                      <div class="font-medium text-slate-900">{{ it.title }}</div>
+                      <div class="text-xs text-slate-500">{{ it.portion }}</div>
+                    </td>
+                    <td class="py-2 px-2 hidden md:table-cell">
+                      <span class="text-xs px-2 py-0.5 rounded-full" :class="categoryColor(it.cat)">{{ it.cat }}</span>
+                    </td>
+                    <td class="py-2 px-2 text-right">
+                      <input v-model.number="it.qty" type="number" step="0.25" min="0.25" max="6"
+                        class="num-input w-16 text-right rounded border border-slate-200 px-1.5 py-1" />
+                    </td>
+                    <td class="py-2 px-2 text-right tabular-nums">{{ Math.round(it.cal * it.qty) }}</td>
+                    <td class="py-2 px-2 text-right tabular-nums">{{ (it.P * it.qty).toFixed(0) }}</td>
+                    <td class="py-2 px-2 text-right tabular-nums">{{ (it.C * it.qty).toFixed(0) }}</td>
+                    <td class="py-2 px-2 text-right tabular-nums">{{ (it.F * it.qty).toFixed(0) }}</td>
+                    <td class="py-2 px-1 text-right">
+                      <button @click="meal.items.splice(ii,1)" class="text-slate-400 hover:text-rose-600 px-1" aria-label="Remove">✕</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else class="py-6 text-center text-sm text-slate-500">
+              No items yet — <button @click="autoFillMeal(mi)" class="text-brand-700 font-medium underline">auto-fill</button> or add manually below.
+            </div>
+
+            <!-- Add food -->
+            <details class="mt-3">
+              <summary class="cursor-pointer text-sm font-medium text-brand-700 hover:text-brand-800">+ Add food</summary>
+              <div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-2">
+                <input v-model="addFoodSearch[mi]" type="text" placeholder="Search food library…"
+                  class="rounded-lg border border-slate-300 px-3 py-2 text-sm md:col-span-3" />
+                <div class="md:col-span-3 max-h-48 overflow-y-auto scrollbar-thin">
+                  <button v-for="f in searchFoodList(addFoodSearch[mi])" :key="f.title"
+                    @click="addItem(mi, f)"
+                    class="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-white rounded-lg text-sm">
+                    <span>
+                      <span class="font-medium">{{ f.title }}</span>
+                      <span class="text-xs text-slate-500"> · {{ f.portion }}</span>
+                    </span>
+                    <span class="text-xs text-slate-500">{{ f.cal }}kcal · P{{ f.P }} C{{ f.C }} F{{ f.F }}</span>
+                  </button>
+                  <div v-if="!searchFoodList(addFoodSearch[mi]).length" class="py-3 text-xs text-slate-500 text-center">No matches</div>
+                </div>
+
+                <!-- Custom food -->
+                <details class="md:col-span-3">
+                  <summary class="cursor-pointer text-xs text-slate-600">Or add a custom food</summary>
+                  <div class="mt-2 grid grid-cols-2 md:grid-cols-6 gap-2">
+                    <input v-model="customFood.title" placeholder="Name" class="rounded border border-slate-300 px-2 py-1.5 text-sm md:col-span-2" />
+                    <input v-model="customFood.portion" placeholder="Portion" class="rounded border border-slate-300 px-2 py-1.5 text-sm" />
+                    <input v-model.number="customFood.cal" type="number" placeholder="kcal" class="num-input rounded border border-slate-300 px-2 py-1.5 text-sm" />
+                    <input v-model.number="customFood.P" type="number" placeholder="P g" class="num-input rounded border border-slate-300 px-2 py-1.5 text-sm" />
+                    <input v-model.number="customFood.C" type="number" placeholder="C g" class="num-input rounded border border-slate-300 px-2 py-1.5 text-sm" />
+                    <input v-model.number="customFood.F" type="number" placeholder="F g" class="num-input rounded border border-slate-300 px-2 py-1.5 text-sm" />
+                    <button @click="addCustomFood(mi)" class="md:col-span-6 px-3 py-1.5 rounded bg-slate-900 hover:bg-slate-700 text-white text-sm font-medium">
+                      Add to meal {{ customFood.saveToLib ? '+ save to library' : '' }}
+                    </button>
+                    <label class="md:col-span-6 text-xs text-slate-600 inline-flex items-center gap-1">
+                      <input type="checkbox" v-model="customFood.saveToLib" /> Also save to my custom food library
+                    </label>
+                  </div>
+                </details>
+              </div>
+            </details>
+
+            <textarea v-model="meal.notes" placeholder="Notes / preparation tips (optional)"
+              rows="2" class="mt-3 w-full text-sm rounded-lg border border-slate-200 px-3 py-2 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"></textarea>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <button @click="goto('targets')" class="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium text-sm">← Back</button>
+          <button @click="goto('review')" class="px-5 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">
+            Continue → Review
+          </button>
+        </div>
+      </div>
+
+      <!-- ======= STEP 4: REVIEW ======= -->
+      <div v-if="step==='review'" class="space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-card p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">Review & export</h2>
+              <p class="text-sm text-slate-500">Final clinician-ready meal plan. Use Print to export as PDF.</p>
+            </div>
+            <span class="text-xs text-slate-400">Step 4 of 4</span>
+          </div>
+
+          <!-- Validation -->
+          <div v-if="validationIssues.length" class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200">
+            <div class="font-semibold text-amber-900 text-sm mb-1">Review checks</div>
+            <ul class="text-sm text-amber-800 list-disc pl-5 space-y-0.5">
+              <li v-for="(v, vi) in validationIssues" :key="vi">{{ v }}</li>
+            </ul>
+          </div>
+          <div v-else class="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
+            ✓ All checks pass — plan is within ±5% of targets.
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button @click="window.print()" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm">Print / save as PDF</button>
+            <button @click="exportJSON" class="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-sm">Export JSON</button>
+            <button @click="exportCSV" class="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-sm">Export CSV</button>
+            <button @click="finalized=!finalized" :class="['px-4 py-2 rounded-lg font-medium text-sm', finalized ? 'bg-emerald-600 text-white' : 'border border-slate-200 hover:bg-slate-50']">
+              {{ finalized ? '✓ Finalized' : 'Mark as finalized' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Plan preview -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-card p-6 print-page">
+          <div class="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-slate-200">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900">Meal plan</h1>
+              <div class="text-sm text-slate-600 mt-1">
+                <b>{{ patient.name || 'Unnamed patient' }}</b>
+                <span v-if="patient.provider"> · {{ patient.provider }}</span>
+                <span> · {{ patient.date || todayISO }}</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-3xl font-extrabold text-brand-700">{{ targets.calories }} <span class="text-sm font-medium text-slate-500">kcal/day</span></div>
+              <div class="text-xs text-slate-500">P {{ grams.P }}g · C {{ grams.C }}g · F {{ grams.F }}g</div>
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-xs text-slate-500">Goal</div>
+              <div class="font-semibold text-slate-900 capitalize">{{ program.goal.replace('_',' ') }}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-xs text-slate-500">Templates</div>
+              <div class="font-medium text-slate-900">
+                {{ selectedTemplates.length ? selectedTemplates.map(templateLabel).join(', ') : '—' }}
+              </div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-xs text-slate-500">Method</div>
+              <div class="font-medium text-slate-900">{{ tdeeMethod || 'Manual targets' }}</div>
+            </div>
+          </div>
+
+          <div class="mt-6 space-y-4">
+            <div v-for="(meal, mi) in meals" :key="mi" class="border border-slate-200 rounded-xl overflow-hidden">
+              <div class="px-4 py-2 bg-slate-50 flex items-center justify-between">
+                <div class="font-semibold text-slate-900">{{ meal.name }} <span class="text-xs text-slate-500 font-normal ml-2">{{ meal.time }}</span></div>
+                <div class="text-xs text-slate-600 tabular-nums" v-if="clientView!=='hidden'">
+                  <span v-if="['full','cal_p','cal'].includes(clientView)"><b>{{ Math.round(mealTotals(meal).cal) }}</b> kcal</span>
+                  <span v-if="['full','cal_p'].includes(clientView)"> · P {{ mealTotals(meal).P.toFixed(0) }}g</span>
+                  <span v-if="clientView==='full'"> · C {{ mealTotals(meal).C.toFixed(0) }}g · F {{ mealTotals(meal).F.toFixed(0) }}g</span>
+                </div>
+              </div>
+              <table class="w-full text-sm">
+                <tbody>
+                  <tr v-for="(it, ii) in meal.items" :key="ii" class="border-t border-slate-100">
+                    <td class="py-2 px-3">
+                      <div class="font-medium text-slate-900">{{ it.title }}</div>
+                      <div class="text-xs text-slate-500">{{ scaledPortion(it) }}</div>
+                    </td>
+                    <td v-if="clientView==='full'" class="py-2 px-3 text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
+                      {{ Math.round(it.cal*it.qty) }} kcal · P{{ (it.P*it.qty).toFixed(0) }} C{{ (it.C*it.qty).toFixed(0) }} F{{ (it.F*it.qty).toFixed(0) }}
+                    </td>
+                    <td v-else-if="clientView==='cal_p'" class="py-2 px-3 text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
+                      {{ Math.round(it.cal*it.qty) }} kcal · P{{ (it.P*it.qty).toFixed(0) }}
+                    </td>
+                    <td v-else-if="clientView==='cal'" class="py-2 px-3 text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
+                      {{ Math.round(it.cal*it.qty) }} kcal
+                    </td>
+                  </tr>
+                  <tr v-if="!meal.items.length"><td class="py-3 px-3 text-xs text-slate-400 italic">No items</td></tr>
+                </tbody>
+              </table>
+              <div v-if="meal.notes" class="px-4 py-2 text-xs text-slate-600 border-t border-slate-100 bg-slate-50/60">
+                <b>Notes:</b> {{ meal.notes }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Daily totals row -->
+          <div class="mt-6 p-4 rounded-xl bg-gradient-to-br from-brand-50 to-white border border-brand-100">
+            <div class="flex flex-wrap items-baseline justify-between gap-3">
+              <div>
+                <div class="text-xs text-slate-500">Daily totals</div>
+                <div class="text-2xl font-extrabold text-slate-900">{{ Math.round(planTotals.cal) }} <span class="text-sm font-medium text-slate-500">kcal</span></div>
+              </div>
+              <div class="grid grid-cols-3 gap-4 text-center">
+                <div><div class="text-xs text-slate-500">Protein</div><div class="font-bold text-rose-700">{{ planTotals.P.toFixed(0) }}g</div></div>
+                <div><div class="text-xs text-slate-500">Carbs</div><div class="font-bold text-amber-700">{{ planTotals.C.toFixed(0) }}g</div></div>
+                <div><div class="text-xs text-slate-500">Fat</div><div class="font-bold text-sky-700">{{ planTotals.F.toFixed(0) }}g</div></div>
+              </div>
+            </div>
+            <div class="mt-2 text-xs text-slate-600">
+              vs target {{ targets.calories }} kcal · P {{ grams.P }}g · C {{ grams.C }}g · F {{ grams.F }}g
+              · diff {{ planTotals.cal - targets.calories>=0?'+':'' }}{{ Math.round(planTotals.cal - targets.calories) }} kcal
+            </div>
+          </div>
+
+          <div v-if="finalized" class="mt-4 text-xs text-slate-500 italic">
+            Finalized {{ todayISO }}. Generated by Meal Plan Builder · clinical decision support — not a substitute for individualized professional judgment.
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between no-print">
+          <button @click="goto('build')" class="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium text-sm">← Back to meals</button>
+          <button @click="newPlan" class="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium text-sm">Start new plan</button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <footer class="no-print max-w-7xl mx-auto px-4 sm:px-6 py-8 text-xs text-slate-400">
+    Saved locally to this browser · Meal Plan Builder v100 · Clinical decision support tool
+  </footer>
+</div>
+
+<script>
+const { createApp, ref, reactive, computed, watch, onMounted, nextTick } = Vue;
+
+// =================== DATA ===================
+// Curated food library — 7 categories. Macros per "1 serving" as defined by `portion`.
+// flags: vg=vegetarian, vgn=vegan, gf=glutenfree, lf=lactosefree, ms=mediterranean,
+// hp=highprotein, lc=lowcarb, hf=highfiber, hk=highpotassium, hph=highphosphorus, hna=highsodium
+const FOODS = [
+  // PROTEIN
+  {cat:'protein', title:'Chicken breast (grilled)', portion:'120 g cooked', cal:198, P:37, C:0, F:4, flags:['gf','lf','hp','lc','ms']},
+  {cat:'protein', title:'Turkey breast', portion:'120 g cooked', cal:170, P:34, C:0, F:3, flags:['gf','lf','hp','lc']},
+  {cat:'protein', title:'Lean beef (sirloin)', portion:'100 g cooked', cal:206, P:30, C:0, F:9, flags:['gf','lf','hp','lc']},
+  {cat:'protein', title:'Salmon (baked)', portion:'120 g cooked', cal:240, P:28, C:0, F:14, flags:['gf','lf','hp','lc','ms']},
+  {cat:'protein', title:'White fish (tilapia)', portion:'120 g cooked', cal:130, P:27, C:0, F:2, flags:['gf','lf','hp','lc','ms']},
+  {cat:'protein', title:'Canned tuna (water)', portion:'1 can / 120 g', cal:130, P:29, C:0, F:1, flags:['gf','lf','hp','lc']},
+  {cat:'protein', title:'Eggs (whole)', portion:'2 large', cal:155, P:13, C:1, F:11, flags:['vg','gf','lf','lc','ms']},
+  {cat:'protein', title:'Egg whites', portion:'4 whites', cal:70, P:14, C:1, F:0, flags:['vg','gf','lf','hp','lc']},
+  {cat:'protein', title:'Greek yogurt (low-fat)', portion:'170 g (¾ cup)', cal:100, P:17, C:6, F:0, flags:['vg','gf','hp']},
+  {cat:'protein', title:'Cottage cheese (low-fat)', portion:'½ cup', cal:90, P:13, C:5, F:2, flags:['vg','gf','hp','lc']},
+  {cat:'protein', title:'Tofu (firm)', portion:'120 g', cal:170, P:18, C:4, F:10, flags:['vg','vgn','gf','lf','ms','lc']},
+  {cat:'protein', title:'Tempeh', portion:'100 g', cal:195, P:20, C:9, F:11, flags:['vg','vgn','gf','lf','hf']},
+  {cat:'protein', title:'Lentils (cooked)', portion:'1 cup / 200 g', cal:230, P:18, C:40, F:1, flags:['vg','vgn','gf','lf','hf','ms']},
+  {cat:'protein', title:'Chickpeas (cooked)', portion:'1 cup / 165 g', cal:270, P:15, C:45, F:4, flags:['vg','vgn','gf','lf','hf','ms']},
+  {cat:'protein', title:'Black beans (cooked)', portion:'1 cup / 175 g', cal:225, P:15, C:40, F:1, flags:['vg','vgn','gf','lf','hf']},
+  {cat:'protein', title:'Whey protein (isolate)', portion:'1 scoop / 30 g', cal:120, P:25, C:2, F:1, flags:['vg','gf','hp','lc']},
+  {cat:'protein', title:'Shrimp', portion:'120 g cooked', cal:120, P:24, C:0, F:2, flags:['gf','lf','hp','lc','ms']},
+  {cat:'protein', title:'Cod', portion:'120 g cooked', cal:105, P:23, C:0, F:1, flags:['gf','lf','hp','lc','ms']},
+
+  // STARCH
+  {cat:'starch', title:'Brown rice', portion:'1 cup cooked / 195 g', cal:215, P:5, C:45, F:2, flags:['vg','vgn','gf','lf','hf']},
+  {cat:'starch', title:'White rice', portion:'1 cup cooked / 158 g', cal:205, P:4, C:45, F:0, flags:['vg','vgn','gf','lf']},
+  {cat:'starch', title:'Quinoa', portion:'1 cup cooked / 185 g', cal:220, P:8, C:39, F:4, flags:['vg','vgn','gf','lf','hf','ms']},
+  {cat:'starch', title:'Oats (rolled, dry)', portion:'½ cup / 40 g', cal:150, P:5, C:27, F:3, flags:['vg','vgn','gf','lf','hf']},
+  {cat:'starch', title:'Sweet potato', portion:'1 medium / 150 g', cal:130, P:2, C:30, F:0, flags:['vg','vgn','gf','lf','hf','hk']},
+  {cat:'starch', title:'White potato (boiled)', portion:'1 medium / 170 g', cal:140, P:3, C:32, F:0, flags:['vg','vgn','gf','lf','hk']},
+  {cat:'starch', title:'Whole-wheat bread', portion:'2 slices / 60 g', cal:160, P:8, C:30, F:2, flags:['vg','vgn','lf','hf']},
+  {cat:'starch', title:'Whole-wheat pasta', portion:'1 cup cooked / 140 g', cal:180, P:8, C:35, F:2, flags:['vg','vgn','lf','hf','ms']},
+  {cat:'starch', title:'Whole-wheat tortilla', portion:'1 medium', cal:140, P:5, C:24, F:3, flags:['vg','vgn','lf']},
+  {cat:'starch', title:'Couscous (whole-wheat)', portion:'1 cup cooked', cal:175, P:6, C:36, F:0, flags:['vg','vgn','lf','ms']},
+  {cat:'starch', title:'Bulgur', portion:'1 cup cooked', cal:150, P:6, C:34, F:0, flags:['vg','vgn','lf','hf','ms']},
+  {cat:'starch', title:'Barley (cooked)', portion:'1 cup', cal:195, P:4, C:44, F:1, flags:['vg','vgn','lf','hf']},
+
+  // VEGETABLE
+  {cat:'vegetable', title:'Broccoli (steamed)', portion:'1 cup / 156 g', cal:55, P:4, C:11, F:1, flags:['vg','vgn','gf','lf','lc','hf','ms']},
+  {cat:'vegetable', title:'Spinach (cooked)', portion:'1 cup / 180 g', cal:40, P:5, C:7, F:0, flags:['vg','vgn','gf','lf','lc','hk','ms']},
+  {cat:'vegetable', title:'Mixed greens', portion:'2 cups', cal:20, P:1, C:4, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'vegetable', title:'Cauliflower', portion:'1 cup / 100 g', cal:25, P:2, C:5, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'vegetable', title:'Bell peppers', portion:'1 cup / 150 g', cal:40, P:1, C:9, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'vegetable', title:'Carrots', portion:'1 cup / 130 g', cal:50, P:1, C:12, F:0, flags:['vg','vgn','gf','lf','ms']},
+  {cat:'vegetable', title:'Zucchini (cooked)', portion:'1 cup / 180 g', cal:30, P:2, C:7, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'vegetable', title:'Tomato', portion:'1 medium / 125 g', cal:25, P:1, C:5, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'vegetable', title:'Cucumber', portion:'1 cup / 120 g', cal:15, P:1, C:4, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'vegetable', title:'Asparagus', portion:'1 cup / 180 g', cal:40, P:4, C:7, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'vegetable', title:'Green beans', portion:'1 cup / 150 g', cal:45, P:2, C:10, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'vegetable', title:'Mushrooms (sautéed)', portion:'1 cup', cal:30, P:3, C:5, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+
+  // FRUIT
+  {cat:'fruit', title:'Apple', portion:'1 medium / 180 g', cal:95, P:0, C:25, F:0, flags:['vg','vgn','gf','lf','hf']},
+  {cat:'fruit', title:'Banana', portion:'1 medium / 120 g', cal:105, P:1, C:27, F:0, flags:['vg','vgn','gf','lf','hk']},
+  {cat:'fruit', title:'Berries (mixed)', portion:'1 cup / 150 g', cal:65, P:1, C:16, F:0, flags:['vg','vgn','gf','lf','hf','ms']},
+  {cat:'fruit', title:'Strawberries', portion:'1 cup / 150 g', cal:50, P:1, C:12, F:0, flags:['vg','vgn','gf','lf','hf']},
+  {cat:'fruit', title:'Orange', portion:'1 medium / 150 g', cal:65, P:1, C:16, F:0, flags:['vg','vgn','gf','lf','hk']},
+  {cat:'fruit', title:'Grapes', portion:'1 cup / 150 g', cal:105, P:1, C:27, F:0, flags:['vg','vgn','gf','lf']},
+  {cat:'fruit', title:'Pear', portion:'1 medium / 180 g', cal:100, P:1, C:27, F:0, flags:['vg','vgn','gf','lf','hf']},
+  {cat:'fruit', title:'Watermelon', portion:'1 cup / 150 g', cal:45, P:1, C:11, F:0, flags:['vg','vgn','gf','lf']},
+  {cat:'fruit', title:'Pineapple', portion:'1 cup / 165 g', cal:80, P:1, C:21, F:0, flags:['vg','vgn','gf','lf']},
+  {cat:'fruit', title:'Kiwi', portion:'1 medium / 75 g', cal:45, P:1, C:11, F:0, flags:['vg','vgn','gf','lf','hk']},
+
+  // DAIRY
+  {cat:'dairy', title:'Milk (low-fat 1%)', portion:'1 cup / 240 ml', cal:100, P:8, C:12, F:2, flags:['vg','gf']},
+  {cat:'dairy', title:'Plain yogurt (low-fat)', portion:'170 g', cal:110, P:10, C:13, F:2, flags:['vg','gf']},
+  {cat:'dairy', title:'Cheese (cheddar, reduced-fat)', portion:'30 g', cal:80, P:7, C:1, F:5, flags:['vg','gf','lc']},
+  {cat:'dairy', title:'Soy milk (unsweetened)', portion:'1 cup / 240 ml', cal:80, P:7, C:4, F:4, flags:['vg','vgn','gf','lf']},
+  {cat:'dairy', title:'Almond milk (unsweetened)', portion:'1 cup / 240 ml', cal:30, P:1, C:1, F:3, flags:['vg','vgn','gf','lf','lc']},
+  {cat:'dairy', title:'Feta cheese', portion:'30 g', cal:75, P:4, C:1, F:6, flags:['vg','gf','ms']},
+
+  // FAT
+  {cat:'fat', title:'Olive oil (extra virgin)', portion:'1 tbsp / 14 g', cal:120, P:0, C:0, F:14, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'fat', title:'Avocado', portion:'½ medium / 75 g', cal:120, P:1, C:6, F:11, flags:['vg','vgn','gf','lf','lc','hf','ms']},
+  {cat:'fat', title:'Almonds', portion:'30 g / ¼ cup', cal:170, P:6, C:6, F:15, flags:['vg','vgn','gf','lf','lc','hf','ms']},
+  {cat:'fat', title:'Walnuts', portion:'30 g / ¼ cup', cal:185, P:4, C:4, F:18, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'fat', title:'Pumpkin seeds', portion:'30 g', cal:160, P:9, C:4, F:14, flags:['vg','vgn','gf','lf','lc']},
+  {cat:'fat', title:'Chia seeds', portion:'1 tbsp / 12 g', cal:60, P:2, C:5, F:4, flags:['vg','vgn','gf','lf','hf','ms']},
+  {cat:'fat', title:'Peanut butter (natural)', portion:'1 tbsp / 16 g', cal:95, P:4, C:3, F:8, flags:['vg','vgn','gf','lf']},
+  {cat:'fat', title:'Tahini', portion:'1 tbsp / 15 g', cal:90, P:3, C:3, F:8, flags:['vg','vgn','gf','lf','ms']},
+  {cat:'fat', title:'Hummus', portion:'2 tbsp / 30 g', cal:70, P:2, C:4, F:5, flags:['vg','vgn','gf','lf','ms']},
+
+  // EXTRAS / drinks
+  {cat:'extras', title:'Lemon water', portion:'1 cup', cal:5, P:0, C:1, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'extras', title:'Green tea (unsweetened)', portion:'1 cup', cal:0, P:0, C:0, F:0, flags:['vg','vgn','gf','lf','lc','ms']},
+  {cat:'extras', title:'Black coffee', portion:'1 cup', cal:5, P:0, C:0, F:0, flags:['vg','vgn','gf','lf','lc']},
+  {cat:'extras', title:'Herbal tea', portion:'1 cup', cal:0, P:0, C:0, F:0, flags:['vg','vgn','gf','lf','lc']}
+];
+
+// Diet templates: each adjusts default macro split + filters foods.
+// macro = [P%, C%, F%]
+// require: every food must have at least one of these flags (AND across template list)
+// exclude: any food with these flags is removed
+// note: clinical hint shown to user
+const TEMPLATES = {
+  balanced:        { label:'Balanced',                  group:'Core',         macro:[20,50,30], require:[], exclude:[] },
+  mediterranean:   { label:'Mediterranean',             group:'Core',         macro:[20,45,35], require:['ms'], exclude:[] },
+  dash:            { label:'DASH (BP)',                 group:'Cardio',       macro:[20,55,25], require:[], exclude:['hna'], note:'Limit added salt; emphasize fruit/veg/dairy/whole grains.' },
+  highprotein:     { label:'High-protein',              group:'Performance',  macro:[35,35,30], require:[], exclude:[] },
+  lowcarb:         { label:'Low-carb',                  group:'Performance',  macro:[30,20,50], require:['lc'], exclude:[] },
+  highfiber:       { label:'High-fiber',                group:'Cardio',       macro:[20,55,25], require:['hf'], exclude:[] },
+  lowsodium:       { label:'Low sodium',                group:'Cardio',       macro:[20,50,30], require:[], exclude:['hna'], note:'Aim ≤ 2,000 mg sodium/day.' },
+  t2diabetes:      { label:'Type 2 diabetes',           group:'Diabetes',     macro:[25,40,35], require:[], exclude:[], note:'Distribute carbs evenly; favor low GI; pair with protein/fat.' },
+  prediabetes:     { label:'Prediabetes / IR',          group:'Diabetes',     macro:[25,40,35], require:[], exclude:[] },
+  renal:           { label:'CKD (non-dialysis)',        group:'Renal',        macro:[15,55,30], require:[], exclude:['hk','hph'], note:'Protein per renal stage (g/kg). Limit K, P.' },
+  dialysis:        { label:'Dialysis',                  group:'Renal',        macro:[25,45,30], require:[], exclude:['hk','hph'], note:'Higher protein (1.0–1.2 g/kg). Still limit K, P.' },
+  vegetarian:      { label:'Vegetarian',                group:'Lifestyle',    macro:[20,50,30], require:['vg'], exclude:[] },
+  vegan:           { label:'Vegan',                     group:'Lifestyle',    macro:[20,55,25], require:['vgn'], exclude:[] },
+  glutenfree:      { label:'Gluten-free',               group:'Intolerance',  macro:[20,50,30], require:['gf'], exclude:[] },
+  lactosefree:     { label:'Lactose-free',              group:'Intolerance',  macro:[20,50,30], require:['lf'], exclude:[] }
+};
+
+const TEMPLATE_GROUP_ORDER = ['Core','Cardio','Diabetes','Renal','Performance','Lifestyle','Intolerance'];
+
+const GOAL_KCAL_ADJUST = {
+  fat_loss:    -500,
+  recomp:      -200,
+  maintenance:    0,
+  muscle_gain: +300
+};
+
+const STORAGE_KEY = 'mpb_v100_state';
+const CUSTOM_LIB_KEY = 'mpb_v100_custom_lib';
+
+// =================== APP ===================
+createApp({
+  setup() {
+    // ---- core state ----
+    const todayISO = new Date().toISOString().slice(0,10);
+
+    const step = ref('patient');
+    const steps = [
+      { key:'patient', label:'Patient', hint:'Demographics & body comp' },
+      { key:'targets', label:'Targets', hint:'Energy, macros, templates' },
+      { key:'build',   label:'Build',   hint:'Meals & foods' },
+      { key:'review',  label:'Review',  hint:'Validate & export' }
+    ];
+
+    const patient = reactive({ name:'', provider:'', date: todayISO });
+    const demo = reactive({ gender:'', age:null, height:null, weight:null, activity:1.375 });
+    const scan = reactive({ bmr:null, bodyFatPct:null, ffm:null, visceralFat:null });
+
+    const targetMode = ref('auto');
+    const program = reactive({ goal:'maintenance', duration:90, calAdjust:0 });
+    const autoTargets = reactive({ calories:0, P:20, C:50, F:30 });
+    const manualTargets = reactive({ calories:2000, P:20, C:50, F:30 });
+
+    const selectedTemplates = ref([]);
+    const renal = reactive({ stage:'g3g5', proteinGkg:0.8 });
+    const templateSearch = ref('');
+    const excludeText = ref('');
+    const cuisinePref = ref('any');
+
+    const mealsPerDay = ref(4);
+    const meals = ref([]);
+    const clientView = ref('full');
+    const finalized = ref(false);
+    const customLib = ref([]);
+
+    const customFood = reactive({ title:'', portion:'1 serving', cal:null, P:null, C:null, F:null, saveToLib:false });
+    const addFoodSearch = reactive({});
+
+    // ---- persistence ----
+    const saveState = () => {
+      try {
+        const payload = {
+          patient, demo, scan,
+          targetMode: targetMode.value, program,
+          autoTargets, manualTargets,
+          selectedTemplates: selectedTemplates.value, renal,
+          excludeText: excludeText.value, cuisinePref: cuisinePref.value,
+          mealsPerDay: mealsPerDay.value, meals: meals.value,
+          clientView: clientView.value, finalized: finalized.value,
+          step: step.value
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch(e){}
+    };
+    const loadState = () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        Object.assign(patient, s.patient || {});
+        Object.assign(demo, s.demo || {});
+        Object.assign(scan, s.scan || {});
+        targetMode.value = s.targetMode || 'auto';
+        Object.assign(program, s.program || {});
+        Object.assign(autoTargets, s.autoTargets || {});
+        Object.assign(manualTargets, s.manualTargets || {});
+        selectedTemplates.value = s.selectedTemplates || [];
+        Object.assign(renal, s.renal || {});
+        excludeText.value = s.excludeText || '';
+        cuisinePref.value = s.cuisinePref || 'any';
+        mealsPerDay.value = s.mealsPerDay || 4;
+        meals.value = Array.isArray(s.meals) && s.meals.length ? s.meals : defaultMeals(s.mealsPerDay || 4);
+        clientView.value = s.clientView || 'full';
+        finalized.value = !!s.finalized;
+        step.value = s.step || 'patient';
+      } catch(e){}
+      try {
+        const lib = localStorage.getItem(CUSTOM_LIB_KEY);
+        if (lib) customLib.value = JSON.parse(lib) || [];
+      } catch(e){}
+    };
+
+    // ---- calculations ----
+    const bmr = computed(() => {
+      const w = +demo.weight || 0;
+      // Priority 1: scan BMR
+      if (+scan.bmr > 0) return Math.round(+scan.bmr / 10) * 10;
+      // Priority 2: Katch-McArdle from FFM (or derived from body fat %)
+      let ffm = +scan.ffm || 0;
+      if (!ffm && +scan.bodyFatPct > 0 && w > 0) {
+        ffm = w * (1 - (+scan.bodyFatPct / 100));
+      }
+      if (ffm > 0) return Math.round((370 + 21.6 * ffm) / 10) * 10;
+      // Priority 3: Mifflin-St Jeor
+      const a = +demo.age || 0, h = +demo.height || 0;
+      if (w > 0 && a > 0 && h > 0 && demo.gender) {
+        const base = 10 * w + 6.25 * h - 5 * a;
+        return Math.round((base + (demo.gender === 'male' ? 5 : -161)) / 10) * 10;
+      }
+      return 0;
+    });
+
+    const tdeeMethod = computed(() => {
+      if (+scan.bmr > 0) return 'Scan BMR × activity';
+      const ffm = +scan.ffm || ((+demo.weight || 0) * (1 - ((+scan.bodyFatPct || 0) / 100)));
+      if ((+scan.ffm > 0) || (+scan.bodyFatPct > 0 && +demo.weight > 0)) return 'Katch-McArdle';
+      if (+demo.weight > 0 && +demo.age > 0 && +demo.height > 0 && demo.gender) return 'Mifflin-St Jeor';
+      return '';
+    });
+
+    const tdee = computed(() => bmr.value ? Math.round((bmr.value * (demo.activity || 1)) / 50) * 50 : 0);
+
+    const targets = computed(() => {
+      if (targetMode.value === 'manual') return { calories: +manualTargets.calories || 0 };
+      return { calories: +autoTargets.calories || 0 };
+    });
+
+    const grams = computed(() => {
+      const t = targetMode.value === 'manual' ? manualTargets : autoTargets;
+      const cal = +t.calories || 0;
+      return {
+        P: Math.round((cal * (+t.P || 0) / 100) / 4),
+        C: Math.round((cal * (+t.C || 0) / 100) / 4),
+        F: Math.round((cal * (+t.F || 0) / 100) / 9)
+      };
+    });
+
+    const macroSumOK = computed(() => {
+      const t = targetMode.value === 'manual' ? manualTargets : autoTargets;
+      return ((+t.P || 0) + (+t.C || 0) + (+t.F || 0)) === 100;
+    });
+
+    const renalProteinTarget = computed(() => {
+      const w = +demo.weight || 0;
+      if (!w || !renal.proteinGkg) return '—';
+      return Math.round(w * renal.proteinGkg) + ' g/day';
+    });
+
+    const proteinNote = computed(() => {
+      if (hasTemplate('renal') || hasTemplate('dialysis')) {
+        return 'Protein follows renal g/kg rule (' + renalProteinTarget.value + '); macro % is informational.';
+      }
+      if (hasTemplate('highprotein') && +demo.weight) {
+        const minP = Math.round(+demo.weight * 1.6);
+        return 'Aim ≥ ' + minP + ' g protein/day (1.6 g/kg).';
+      }
+      return '';
+    });
+
+    // ---- recalculation ----
+    const recalcTargets = () => {
+      const goalAdj = GOAL_KCAL_ADJUST[program.goal] ?? 0;
+      if (program.calAdjust === 0 || program.calAdjust == null) {
+        program.calAdjust = goalAdj;
+      }
+      // template-based macro split (use first matching)
+      const tplKey = selectedTemplates.value.find(k => TEMPLATES[k]) || 'balanced';
+      const split = TEMPLATES[tplKey].macro;
+      autoTargets.P = split[0];
+      autoTargets.C = split[1];
+      autoTargets.F = split[2];
+
+      const baseCal = (tdee.value || 0) + (+program.calAdjust || 0);
+      autoTargets.calories = baseCal > 0 ? Math.round(baseCal / 50) * 50 : 0;
+    };
+
+    // Re-run when goal changes — reset adjust to goal default
+    watch(() => program.goal, (g) => {
+      program.calAdjust = GOAL_KCAL_ADJUST[g] ?? 0;
+      recalcTargets();
+    });
+    watch(tdee, () => recalcTargets());
+    watch(() => selectedTemplates.value.slice(), () => recalcTargets());
+    watch(() => program.calAdjust, () => {
+      const baseCal = (tdee.value || 0) + (+program.calAdjust || 0);
+      autoTargets.calories = baseCal > 0 ? Math.round(baseCal / 50) * 50 : 0;
+    });
+
+    // ---- meals ----
+    const defaultMealNames = (count) => {
+      const presets = {
+        2: ['Breakfast', 'Dinner'],
+        3: ['Breakfast', 'Lunch', 'Dinner'],
+        4: ['Breakfast', 'Lunch', 'Snack', 'Dinner'],
+        5: ['Breakfast', 'Snack', 'Lunch', 'Snack', 'Dinner'],
+        6: ['Breakfast', 'Snack', 'Lunch', 'Snack', 'Dinner', 'Evening']
+      };
+      return presets[count] || ['Meal 1', 'Meal 2', 'Meal 3', 'Meal 4'];
+    };
+    const defaultMealTimes = (count) => {
+      const presets = {
+        2: ['08:00','19:00'],
+        3: ['08:00','13:00','19:00'],
+        4: ['08:00','12:30','16:00','19:30'],
+        5: ['07:30','10:30','13:00','16:00','19:30'],
+        6: ['07:00','10:00','12:30','15:30','18:30','21:00']
+      };
+      return presets[count] || ['08:00','12:00','16:00','20:00'];
+    };
+    const defaultMeals = (count) => {
+      const names = defaultMealNames(count);
+      const times = defaultMealTimes(count);
+      return names.map((n, i) => ({ name:n, time:times[i] || '12:00', items:[], notes:'' }));
+    };
+
+    const ensureMealsLength = () => {
+      const c = mealsPerDay.value;
+      if (meals.value.length === c) return;
+      if (meals.value.length < c) {
+        const names = defaultMealNames(c);
+        const times = defaultMealTimes(c);
+        while (meals.value.length < c) {
+          const i = meals.value.length;
+          meals.value.push({ name: names[i] || 'Meal ' + (i+1), time: times[i] || '12:00', items: [], notes: '' });
+        }
+      } else {
+        meals.value = meals.value.slice(0, c);
+      }
+    };
+
+    const mealTotals = (m) => {
+      let cal=0, P=0, C=0, F=0;
+      for (const it of m.items) {
+        cal += (it.cal||0) * (it.qty||1);
+        P   += (it.P  ||0) * (it.qty||1);
+        C   += (it.C  ||0) * (it.qty||1);
+        F   += (it.F  ||0) * (it.qty||1);
+      }
+      return { cal, P, C, F };
+    };
+
+    const planTotals = computed(() => {
+      let cal=0, P=0, C=0, F=0;
+      for (const m of meals.value) {
+        const t = mealTotals(m);
+        cal += t.cal; P += t.P; C += t.C; F += t.F;
+      }
+      return { cal, P, C, F };
+    });
+
+    // ---- food filtering ----
+    const excludeList = computed(() =>
+      excludeText.value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+    );
+
+    const allFoods = computed(() => [...FOODS, ...customLib.value]);
+
+    const filteredFoods = computed(() => {
+      let pool = allFoods.value.slice();
+
+      // exclude by name match
+      const exc = excludeList.value;
+      if (exc.length) {
+        pool = pool.filter(f => !exc.some(e => f.title.toLowerCase().includes(e)));
+      }
+
+      // each selected template adds require / exclude
+      for (const key of selectedTemplates.value) {
+        const t = TEMPLATES[key];
+        if (!t) continue;
+        if (t.require && t.require.length) {
+          pool = pool.filter(f => t.require.every(r => (f.flags||[]).includes(r)));
+        }
+        if (t.exclude && t.exclude.length) {
+          pool = pool.filter(f => !t.exclude.some(x => (f.flags||[]).includes(x)));
+        }
+      }
+      return pool;
+    });
+
+    const foodsByCat = (cat) => filteredFoods.value.filter(f => f.cat === cat);
+
+    const searchFoodList = (q) => {
+      const term = (q || '').toLowerCase().trim();
+      const pool = filteredFoods.value;
+      if (!term) return pool.slice(0, 30);
+      return pool.filter(f => f.title.toLowerCase().includes(term)).slice(0, 30);
+    };
+
+    // ---- auto-fill ----
+    // Per meal, distribute target kcal across categories using a pattern,
+    // then pick the best-matching food and scale qty (0.5–3) to hit the slice kcal.
+    const MEAL_PATTERNS = {
+      Breakfast: [['protein',.30],['starch',.35],['fruit',.20],['fat',.15]],
+      Lunch:     [['protein',.35],['starch',.30],['vegetable',.20],['fat',.15]],
+      Dinner:    [['protein',.40],['starch',.25],['vegetable',.20],['fat',.15]],
+      Snack:     [['protein',.40],['fruit',.30],['fat',.30]],
+      Evening:   [['protein',.50],['fat',.50]]
+    };
+    const getPattern = (mealName) => {
+      const k = Object.keys(MEAL_PATTERNS).find(n => mealName.toLowerCase().includes(n.toLowerCase()));
+      return MEAL_PATTERNS[k] || MEAL_PATTERNS.Lunch;
+    };
+
+    const autoFillMeal = (mi) => {
+      const meal = meals.value[mi];
+      const totalKcal = (targets.value.calories || 0) / Math.max(1, meals.value.length);
+      if (!totalKcal) {
+        alert('Set energy targets first.');
+        return;
+      }
+      meal.items = [];
+      const pattern = getPattern(meal.name);
+      // randomization with a stable shuffle
+      const shuffled = (arr) => arr.slice().sort(() => Math.random() - 0.5);
+
+      for (const [cat, ratio] of pattern) {
+        const slice = totalKcal * ratio;
+        let pool = foodsByCat(cat);
+        if (!pool.length) continue;
+        // cuisine bias: prefer mediterranean if selected
+        if (cuisinePref.value === 'mediterranean') {
+          const ms = pool.filter(f => (f.flags||[]).includes('ms'));
+          if (ms.length) pool = ms;
+        }
+        const food = shuffled(pool)[0];
+        let qty = slice / Math.max(1, food.cal);
+        qty = Math.max(0.5, Math.min(3, Math.round(qty * 4) / 4)); // step 0.25
+        meal.items.push({
+          cat: food.cat, title: food.title, portion: food.portion,
+          cal: food.cal, P: food.P, C: food.C, F: food.F, qty
+        });
+      }
+    };
+
+    const autoFillAll = () => {
+      if (!targets.value.calories) { alert('Set energy targets first.'); return; }
+      ensureMealsLength();
+      for (let i = 0; i < meals.value.length; i++) autoFillMeal(i);
+    };
+
+    const clearAllItems = () => { meals.value.forEach(m => m.items = []); };
+
+    const addItem = (mi, food) => {
+      meals.value[mi].items.push({
+        cat: food.cat, title: food.title, portion: food.portion,
+        cal: food.cal, P: food.P, C: food.C, F: food.F, qty: 1
+      });
+      addFoodSearch[mi] = '';
+    };
+
+    const addCustomFood = (mi) => {
+      if (!customFood.title || !customFood.cal) return;
+      const f = {
+        cat: 'extras',
+        title: customFood.title,
+        portion: customFood.portion || '1 serving',
+        cal: +customFood.cal || 0,
+        P: +customFood.P || 0,
+        C: +customFood.C || 0,
+        F: +customFood.F || 0,
+        flags: ['custom']
+      };
+      addItem(mi, f);
+      if (customFood.saveToLib) {
+        customLib.value.push(f);
+        try { localStorage.setItem(CUSTOM_LIB_KEY, JSON.stringify(customLib.value)); } catch(e){}
+      }
+      Object.assign(customFood, { title:'', portion:'1 serving', cal:null, P:null, C:null, F:null, saveToLib:false });
+    };
+
+    // ---- helpers ----
+    const hasTemplate = (k) => selectedTemplates.value.includes(k);
+    const templateLabel = (k) => (TEMPLATES[k] && TEMPLATES[k].label) || k;
+    const stepDone = (key) => {
+      if (key === 'patient') return !!(patient.name && (demo.weight || scan.bmr));
+      if (key === 'targets') return !!(targets.value.calories && macroSumOK.value);
+      if (key === 'build')   return meals.value.some(m => m.items.length > 0);
+      return false;
+    };
+    const goto = (k) => { step.value = k; window.scrollTo({ top:0, behavior:'smooth' }); };
+    const barPct = (v, t) => !t ? 0 : Math.min(120, Math.round((v / t) * 100));
+
+    const categoryColor = (cat) => ({
+      protein:'bg-rose-100 text-rose-700',
+      starch:'bg-amber-100 text-amber-700',
+      vegetable:'bg-emerald-100 text-emerald-700',
+      fruit:'bg-pink-100 text-pink-700',
+      dairy:'bg-blue-100 text-blue-700',
+      fat:'bg-yellow-100 text-yellow-700',
+      extras:'bg-slate-100 text-slate-700'
+    }[cat] || 'bg-slate-100 text-slate-700');
+
+    const scaledPortion = (it) => {
+      if (it.qty === 1) return it.portion;
+      return `${it.qty}× ${it.portion}`;
+    };
+
+    // template grouping (filtered by search)
+    const templateGroupsFiltered = computed(() => {
+      const search = templateSearch.value.toLowerCase().trim();
+      const groups = {};
+      for (const [k, t] of Object.entries(TEMPLATES)) {
+        if (search && !t.label.toLowerCase().includes(search) && !k.includes(search)) continue;
+        if (!groups[t.group]) groups[t.group] = [];
+        groups[t.group].push({ key: k, label: t.label });
+      }
+      return TEMPLATE_GROUP_ORDER
+        .filter(g => groups[g])
+        .map(g => ({ label: g, items: groups[g] }));
+    });
+
+    // ---- validation ----
+    const validationIssues = computed(() => {
+      const issues = [];
+      if (!targets.value.calories) issues.push('Energy target is not set.');
+      if (!macroSumOK.value) issues.push('Macro percentages do not total 100%.');
+      if (!meals.value.length || meals.value.every(m => !m.items.length)) {
+        issues.push('No meals contain any food items.');
+      }
+      const tot = planTotals.value;
+      const tgt = targets.value.calories;
+      if (tgt) {
+        const diff = Math.abs(tot.cal - tgt) / tgt;
+        if (diff > 0.05) issues.push(`Daily calories (${Math.round(tot.cal)}) differ from target (${tgt}) by ${Math.round(diff*100)}%.`);
+        const pDiff = Math.abs(tot.P - grams.value.P);
+        if (pDiff > Math.max(8, grams.value.P * 0.10)) {
+          issues.push(`Protein (${tot.P.toFixed(0)} g) is off target (${grams.value.P} g) by ${pDiff.toFixed(0)} g.`);
+        }
+      }
+      if ((hasTemplate('renal') || hasTemplate('dialysis')) && +demo.weight) {
+        const targetP = +demo.weight * renal.proteinGkg;
+        const diff = Math.abs(tot.P - targetP);
+        if (diff > targetP * 0.15) {
+          issues.push(`Renal protein target ${Math.round(targetP)}g — current plan provides ${tot.P.toFixed(0)}g.`);
+        }
+      }
+      return issues;
+    });
+
+    // ---- export / import ----
+    const exportJSON = () => {
+      const data = {
+        version: 100,
+        generated: new Date().toISOString(),
+        patient, demo, scan,
+        targetMode: targetMode.value,
+        program: { ...program },
+        autoTargets: { ...autoTargets },
+        manualTargets: { ...manualTargets },
+        selectedTemplates: selectedTemplates.value,
+        renal: { ...renal },
+        excludeText: excludeText.value,
+        cuisinePref: cuisinePref.value,
+        meals: meals.value,
+        clientView: clientView.value,
+        finalized: finalized.value
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type:'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (patient.name || 'meal-plan').replace(/\s+/g, '_') + '_' + todayISO + '.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    const importJSON = (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const s = JSON.parse(e.target.result);
+          if (s.patient) Object.assign(patient, s.patient);
+          if (s.demo) Object.assign(demo, s.demo);
+          if (s.scan) Object.assign(scan, s.scan);
+          if (s.targetMode) targetMode.value = s.targetMode;
+          if (s.program) Object.assign(program, s.program);
+          if (s.autoTargets) Object.assign(autoTargets, s.autoTargets);
+          if (s.manualTargets) Object.assign(manualTargets, s.manualTargets);
+          if (Array.isArray(s.selectedTemplates)) selectedTemplates.value = s.selectedTemplates;
+          if (s.renal) Object.assign(renal, s.renal);
+          if (typeof s.excludeText === 'string') excludeText.value = s.excludeText;
+          if (s.cuisinePref) cuisinePref.value = s.cuisinePref;
+          if (Array.isArray(s.meals) && s.meals.length) {
+            meals.value = s.meals;
+            mealsPerDay.value = s.meals.length;
+          }
+          if (s.clientView) clientView.value = s.clientView;
+          finalized.value = !!s.finalized;
+          alert('Plan imported.');
+        } catch(err) {
+          alert('Could not parse JSON: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+      ev.target.value = '';
+    };
+
+    const exportCSV = () => {
+      const rows = [['Meal','Time','Food','Qty','Portion','kcal','Protein g','Carbs g','Fat g','Notes']];
+      for (const m of meals.value) {
+        if (!m.items.length) {
+          rows.push([m.name, m.time, '', '', '', '', '', '', '', m.notes || '']);
+          continue;
+        }
+        m.items.forEach((it, i) => {
+          rows.push([
+            i === 0 ? m.name : '',
+            i === 0 ? m.time : '',
+            it.title, it.qty, it.portion,
+            (it.cal*it.qty).toFixed(0),
+            (it.P*it.qty).toFixed(1),
+            (it.C*it.qty).toFixed(1),
+            (it.F*it.qty).toFixed(1),
+            i === 0 ? (m.notes || '') : ''
+          ]);
+        });
+      }
+      const csv = rows.map(r => r.map(v => {
+        const s = String(v ?? '');
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+      }).join(',')).join('\n');
+      const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (patient.name || 'meal-plan').replace(/\s+/g, '_') + '_' + todayISO + '.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    const newPlan = () => {
+      if (!confirm('Start a new plan? Current plan will be cleared.')) return;
+      Object.assign(patient, { name:'', provider:'', date: todayISO });
+      Object.assign(demo, { gender:'', age:null, height:null, weight:null, activity:1.375 });
+      Object.assign(scan, { bmr:null, bodyFatPct:null, ffm:null, visceralFat:null });
+      targetMode.value = 'auto';
+      Object.assign(program, { goal:'maintenance', duration:90, calAdjust:0 });
+      Object.assign(autoTargets, { calories:0, P:20, C:50, F:30 });
+      Object.assign(manualTargets, { calories:2000, P:20, C:50, F:30 });
+      selectedTemplates.value = [];
+      Object.assign(renal, { stage:'g3g5', proteinGkg:0.8 });
+      excludeText.value = '';
+      cuisinePref.value = 'any';
+      mealsPerDay.value = 4;
+      meals.value = defaultMeals(4);
+      clientView.value = 'full';
+      finalized.value = false;
+      step.value = 'patient';
+    };
+
+    // ---- mount ----
+    onMounted(() => {
+      loadState();
+      if (!meals.value.length) meals.value = defaultMeals(mealsPerDay.value);
+      ensureMealsLength();
+      // persist on any state change
+      watch(() => JSON.stringify({
+        patient, demo, scan, targetMode: targetMode.value, program,
+        autoTargets, manualTargets, selectedTemplates: selectedTemplates.value,
+        renal, excludeText: excludeText.value, cuisinePref: cuisinePref.value,
+        mealsPerDay: mealsPerDay.value, meals: meals.value,
+        clientView: clientView.value, finalized: finalized.value, step: step.value
+      }), saveState);
+    });
+
+    return {
+      // state
+      step, steps, goto, stepDone, todayISO,
+      patient, demo, scan,
+      targetMode, program, autoTargets, manualTargets,
+      selectedTemplates, renal, templateSearch, excludeText, cuisinePref,
+      mealsPerDay, meals, clientView, finalized,
+      customFood, addFoodSearch,
+      // computed
+      bmr, tdee, tdeeMethod, targets, grams, macroSumOK,
+      renalProteinTarget, proteinNote,
+      planTotals, validationIssues,
+      excludeList, templateGroupsFiltered,
+      // methods
+      recalcTargets, hasTemplate, templateLabel,
+      ensureMealsLength, mealTotals, autoFillMeal, autoFillAll, clearAllItems,
+      addItem, addCustomFood, searchFoodList,
+      categoryColor, scaledPortion, barPct,
+      exportJSON, importJSON, exportCSV, newPlan,
+      window
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
